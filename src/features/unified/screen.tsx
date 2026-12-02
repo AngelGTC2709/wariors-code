@@ -124,6 +124,8 @@ import {
   rewardStockLeft,
 } from '@/features/unified/progress-rules';
 import { formatMinutes, plural } from '@/features/unified/format';
+import { LIMITS, textField, validateChatMessage, validateCredentials, validateSleepHours } from '@/features/unified/input-rules';
+import { MEAL_SCHEDULE, mealAt, nextMealChange, type ScheduledMeal } from '@/features/unified/meal-schedule';
 import { ageFromBirth, cleanText, errorReason, formatBirthDate, parseBirthDate, friendlyError, unique, userError } from '@/features/unified/utils';
 
 type AppTab = 'Familia' | 'Recetas' | 'Menú' | 'Gestión' | 'Logros' | 'Ajustes' | 'Ayuda';
@@ -744,6 +746,15 @@ export default function UnifiedApp() {
   const [menuRecipeSearch, setMenuRecipeSearch] = useState('');
   const [dietMode, setDietMode] = useState(false);
   const [dietDay, setDietDay] = useState(WEEKDAYS[new Date().getDay() === 0 ? 6 : new Date().getDay() - 1]);
+  // Menú infantil: null = la comida que toca según la hora local (MEAL_SCHEDULE); si no, la que eligió.
+  const [childMealView, setChildMealView] = useState<ScheduledMeal | null>(null);
+  const [mealClock, setMealClock] = useState(() => new Date());
+  useEffect(() => {
+    // Se actualiza justo cuando cambia la comida (y al menos cada hora por si cambia el reloj).
+    const wait = nextMealChange(mealClock).getTime() - Date.now() + 1000;
+    const timer = setTimeout(() => setMealClock(new Date()), Math.max(1000, Math.min(wait, 60 * 60 * 1000)));
+    return () => clearTimeout(timer);
+  }, [mealClock]);
   const [recipeDetails, setRecipeDetails] = useState<Recipe | null>(null);
 
   const [activityModal, setActivityModal] = useState<Activity | null>(null);
@@ -789,7 +800,7 @@ export default function UnifiedApp() {
       const base = baseRef.current;
       if (!dirtyRef.current || !local || !base || offlineRef.current || authUserId.current !== userId) return;
       try {
-        const version = await saveCloudData(userId, local, base.version);
+        const version = await saveCloudData(userId, local, base.version, base.data);
         if (authUserId.current !== userId) return;
         baseRef.current = { data: local, version };
         dataVersion.current = version;
@@ -1256,22 +1267,12 @@ export default function UnifiedApp() {
   const submitAuth = async () => {
     setAuthError('');
     setAuthNotice('');
-    const email = authEmail.trim().toLocaleLowerCase('es-MX');
-    if (!email || !email.includes('@')) {
-      setAuthError('Escribe un correo electrónico válido.');
+    const credentials = validateCredentials({ email: authEmail, password: authPassword, name: authName }, registerMode);
+    if (credentials.error !== null) {
+      setAuthError(credentials.error);
       return;
     }
-    if (registerMode) {
-      const name = authName.trim();
-      if (name.length < 2) {
-        setAuthError('Escribe tu nombre para crear tu cuenta.');
-        return;
-      }
-    }
-    if (authPassword.length < 6) {
-      setAuthError('La contraseña debe tener al menos 6 caracteres.');
-      return;
-    }
+    const email = credentials.value.email;
 
     setAuthBusy(true);
     freshLoginRef.current = true;
@@ -1374,6 +1375,11 @@ export default function UnifiedApp() {
     const name = profileDraft.name.trim();
     if (name.length < 2) {
       setProfileError('Escribe un nombre de al menos dos letras.');
+      return;
+    }
+    const nameCheck = textField(name, 'Nombre mostrado', LIMITS.childName);
+    if (nameCheck.error !== null) {
+      setProfileError(nameCheck.error);
       return;
     }
     const birthDate = parseBirthDate(profileDraft.birthDate);
@@ -1731,11 +1737,12 @@ export default function UnifiedApp() {
 
   const saveSleep = () => {
     if (!selectedProfile) return;
-    const hours = Number(sleepInput);
-    if (!Number.isFinite(hours) || hours < 0 || hours > 24) {
+    const check = validateSleepHours(sleepInput);
+    if (check.error !== null) {
       setNotice('Escribe una cantidad de horas válida, entre 0 y 24.');
       return;
     }
+    const hours = check.value;
     updateDailyLog(selectedProfile, todayKey(), log => ({ ...log, sleepHours: hours }));
     setSleepInput('');
     setNotice('Registramos tus horas de sueño.');
@@ -1886,6 +1893,15 @@ export default function UnifiedApp() {
       const asset = result.assets[0];
       if (!asset) {
         setActivityError('No se recibió una imagen. Inténtalo otra vez.');
+        return;
+      }
+      // Mismos límites que el almacenamiento: solo imágenes de hasta 5 MB.
+      if (asset.mimeType && !asset.mimeType.startsWith('image/')) {
+        setActivityError('Elige una imagen (foto), no otro tipo de archivo.');
+        return;
+      }
+      if (asset.fileSize && asset.fileSize > 5 * 1024 * 1024) {
+        setActivityError('La foto pesa más de 5 MB. Elige otra o envía sin foto.');
         return;
       }
       setActivityPhoto({
@@ -2096,8 +2112,13 @@ export default function UnifiedApp() {
   };
 
   const sendChatMessage = async () => {
-    const text = chatInput.trim();
-    if (!text || chatPending) return;
+    if (chatPending || !chatInput.trim()) return;
+    const check = validateChatMessage(chatInput);
+    if (check.error !== null) {
+      setChatError(check.error);
+      return;
+    }
+    const text = check.value;
     if (offline) {
       setChatError('NutriBot necesita internet. Tu mensaje sigue aquí para cuando vuelva la conexión.');
       return;
@@ -2437,6 +2458,7 @@ export default function UnifiedApp() {
               <Field
                 autoCapitalize="words"
                 label="Nombre"
+                maxLength={LIMITS.tutorName.max}
                 onChangeText={setAuthName}
                 placeholder="¿Cómo te llamas?"
                 returnKeyType="next"
@@ -2448,6 +2470,7 @@ export default function UnifiedApp() {
               autoComplete="email"
               keyboardType="email-address"
               label="Correo electrónico"
+              maxLength={LIMITS.email.max}
               onChangeText={setAuthEmail}
               placeholder="familia@ejemplo.com"
               returnKeyType="next"
@@ -2457,6 +2480,7 @@ export default function UnifiedApp() {
               autoCapitalize="none"
               autoComplete={registerMode ? 'new-password' : 'current-password'}
               label="Contraseña"
+              maxLength={LIMITS.password.max}
               onChangeText={setAuthPassword}
               onSubmitEditing={submitAuth}
               returnKeyType="done"
@@ -3044,6 +3068,7 @@ export default function UnifiedApp() {
             <Field
               label="Horas de sueño"
               keyboardType="decimal-pad"
+              maxLength={5}
               onChangeText={setSleepInput}
               placeholder={log.sleepHours === null ? 'Ej. 9' : `${log.sleepHours} horas`}
               value={sleepInput}
@@ -3550,6 +3575,15 @@ export default function UnifiedApp() {
       return entry ? recipes.find(recipe => recipe.databaseId === entry.recipeId) : undefined;
     };
     const snackRecipe = planRecipeFor('colacion');
+    // En Niñez se muestra la comida que toca a esta hora; las demás siguen a un toque de distancia.
+    const isChildMenu = role === 'child';
+    const currentMeal = mealAt(mealClock);
+    const shownMeal = childMealView ?? currentMeal;
+    const meals = [
+      { id: 'desayuno' as const, label: 'Desayuno', icon: 'menu' as const, text: diet.desayuno },
+      { id: 'comida' as const, label: 'Comida', icon: 'food' as const, text: diet.comida },
+      { id: 'cena' as const, label: 'Cena', icon: 'sleep' as const, text: diet.cena },
+    ];
     return (
       <>
         {renderFoodPreferences()}
@@ -3560,11 +3594,25 @@ export default function UnifiedApp() {
             ))}
           </View>
         </ScrollView>
-        {([
-          { id: 'desayuno' as const, label: 'Desayuno', icon: 'menu' as const, text: diet.desayuno },
-          { id: 'comida' as const, label: 'Comida', icon: 'food' as const, text: diet.comida },
-          { id: 'cena' as const, label: 'Cena', icon: 'sleep' as const, text: diet.cena },
-        ]).map(meal => {
+        {isChildMenu ? (
+          <View style={{ gap: SPACE[8] }}>
+            <Text style={[theme.type.counter, { color: theme.colors.textoSecundario }]}>
+              Te mostramos la comida de este momento. Toca otra para verla.
+            </Text>
+            <View style={screenStyles.selectionRow}>
+              {MEAL_SCHEDULE.map(slot => (
+                <View key={slot.meal}>
+                  {renderSelectionPill(
+                    slot.meal === currentMeal ? `${slot.label} · ahora` : slot.label,
+                    slot.meal === shownMeal,
+                    () => setChildMealView(slot.meal === currentMeal ? null : slot.meal),
+                  )}
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null}
+        {meals.filter(meal => !isChildMenu || meal.id === shownMeal).map(meal => {
           const planRecipe = planRecipeFor(meal.id);
           const tutorRecipe = planRecipe ?? recipes.find(item => item.id === tutorMeals?.[meal.id]);
           const matchingAllergies = tutorRecipe
@@ -4177,6 +4225,7 @@ export default function UnifiedApp() {
                 <Field
                   autoCapitalize="words"
                   label="Nombre mostrado"
+                  maxLength={LIMITS.childName.max}
                   onChangeText={value => { setProfileError(''); setProfileDraft(current => ({ ...current, name: value })); }}
                   placeholder="Nombre del perfil"
                   value={profileDraft.name}
@@ -4809,6 +4858,7 @@ export default function UnifiedApp() {
           <View style={styles.horizontal}>
             <Field
               label="Escribe un mensaje"
+              maxLength={LIMITS.chatMessage.max}
               onChangeText={setChatInput}
               onSubmitEditing={sendChatMessage}
               placeholder="¿De qué quieres platicar?"

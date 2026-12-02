@@ -46,9 +46,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+const MAX_BODY_BYTES = 20_000;
+
+/** Solo se aceptan los campos esperados; cualquier otro se rechaza. */
+function hasOnlyKeys(value: Record<string, unknown>, allowed: string[]): boolean {
+  return Object.keys(value).every((key) => allowed.includes(key));
+}
+
 function isChatMessage(value: unknown): value is ChatMessage {
   return (
     isRecord(value) &&
+    hasOnlyKeys(value, ["role", "text"]) &&
     (value.role === "user" || value.role === "model") &&
     typeof value.text === "string" &&
     value.text.trim().length > 0 &&
@@ -76,9 +84,18 @@ const handleRequest = withSupabase({ auth: "user" }, async (request) => {
     return jsonResponse({ error: "Esta solicitud no está permitida." }, 405);
   }
 
+  const declaredLength = Number(request.headers.get("content-length") ?? "0");
+  if (declaredLength > MAX_BODY_BYTES) {
+    return jsonResponse({ error: "El mensaje es demasiado largo." }, 413);
+  }
+
   let payload: unknown;
   try {
-    payload = await request.json();
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) {
+      return jsonResponse({ error: "El mensaje es demasiado largo." }, 413);
+    }
+    payload = JSON.parse(raw);
   } catch {
     return jsonResponse(
       { error: "No pude leer el mensaje. Inténtalo de nuevo." },
@@ -86,7 +103,7 @@ const handleRequest = withSupabase({ auth: "user" }, async (request) => {
     );
   }
 
-  if (!isRecord(payload) || !isChatMessages(payload.messages)) {
+  if (!isRecord(payload) || !hasOnlyKeys(payload, ["messages"]) || !isChatMessages(payload.messages)) {
     return jsonResponse(
       {
         error:

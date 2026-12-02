@@ -34,6 +34,7 @@ import {
   rewardStockLeft,
   type ChallengeDurationId,
 } from '@/features/unified/progress-rules';
+import { LIMITS, validateMealPlanFields } from '@/features/unified/input-rules';
 import { friendlyError } from '@/features/unified/utils';
 import { Button, Card, Field, Icon, SectionTitle, Tag, useUiStyles } from '@/features/unified/ui';
 import { COLORS } from '@/features/unified/constants';
@@ -98,7 +99,6 @@ const MEAL_LABELS: Record<MealPlanMeal, string> = {
 };
 
 const capitalize = (value: string) => value.charAt(0).toLocaleUpperCase('es-MX') + value.slice(1);
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function DatabaseManagement({
   userId,
@@ -277,7 +277,7 @@ export function DatabaseManagement({
     void run(challengeDraft.id ? 'Se actualizó el reto.' : 'Se creó el reto.', async () => {
       await saveChallenge(userId, {
         descripcion_reto: challengeDraft.description,
-        puntos_de_recompensa: Number(challengeDraft.points),
+        puntos_de_recompensa: challengeDraft.points,
         fecha_inicio: challengeDraft.starts,
         fecha_limite: challengeDraft.ends,
       }, challengeDraft.id);
@@ -290,8 +290,8 @@ export function DatabaseManagement({
     <View style={{ gap: 16 }}>
       {showChallengeForm ? (
       <SectionCard theme={theme} role="tutor" title={challengeDraft.id ? 'Editar reto' : 'Crear reto'}>
-        <Field label="Descripción del reto" value={challengeDraft.description} onChangeText={value => setChallengeDraft(current => ({ ...current, description: value }))} />
-        <Field label="Puntos de recompensa" keyboardType="number-pad" value={challengeDraft.points} onChangeText={value => setChallengeDraft(current => ({ ...current, points: value }))} />
+        <Field label="Descripción del reto" maxLength={LIMITS.challengeText.max} value={challengeDraft.description} onChangeText={value => setChallengeDraft(current => ({ ...current, description: value }))} />
+        <Field label="Puntos de recompensa" keyboardType="number-pad" maxLength={5} value={challengeDraft.points} onChangeText={value => setChallengeDraft(current => ({ ...current, points: value }))} />
         <Text style={styles.inputLabel}>Duración del reto</Text>
         {renderChoices(
           CHALLENGE_DURATIONS.map(option => option.id),
@@ -428,8 +428,8 @@ export function DatabaseManagement({
     void run(rewardDraft.id ? 'Se actualizó la recompensa.' : 'Se creó la recompensa.', async () => {
       await saveReward(userId, {
         nombre_premio: rewardDraft.name,
-        costo_en_puntos: Number(rewardDraft.cost),
-        cantidad_disponible: Number(rewardDraft.quantity),
+        costo_en_puntos: rewardDraft.cost,
+        cantidad_disponible: rewardDraft.quantity,
         estado: rewardDraft.status,
       }, rewardDraft.id);
       setRewardDraft(EMPTY_REWARD);
@@ -462,10 +462,10 @@ export function DatabaseManagement({
       {showRewardForm ? (
       <SectionCard theme={theme} role="tutor" title={rewardDraft.id ? 'Editar recompensa' : 'Crear recompensa'}>
         <Text style={styles.muted}>Las recompensas activas aparecen para todos los perfiles infantiles. Cada pedido aparta una unidad; si se cancela, vuelve a estar disponible.</Text>
-        <Field label="Nombre del premio" value={rewardDraft.name} onChangeText={value => setRewardDraft(current => ({ ...current, name: value }))} />
+        <Field label="Nombre del premio" maxLength={LIMITS.rewardName.max} value={rewardDraft.name} onChangeText={value => setRewardDraft(current => ({ ...current, name: value }))} />
         <View style={styles.horizontal}>
-          <Field label="Costo en puntos" keyboardType="number-pad" value={rewardDraft.cost} onChangeText={value => setRewardDraft(current => ({ ...current, cost: value }))} style={styles.flex} />
-          <Field label="Cantidad total" keyboardType="number-pad" value={rewardDraft.quantity} onChangeText={value => setRewardDraft(current => ({ ...current, quantity: value }))} style={styles.flex} />
+          <Field label="Costo en puntos" keyboardType="number-pad" maxLength={6} value={rewardDraft.cost} onChangeText={value => setRewardDraft(current => ({ ...current, cost: value }))} style={styles.flex} />
+          <Field label="Cantidad total" keyboardType="number-pad" maxLength={4} value={rewardDraft.quantity} onChangeText={value => setRewardDraft(current => ({ ...current, quantity: value }))} style={styles.flex} />
         </View>
         <Text style={styles.inputLabel}>Estado</Text>
         {renderChoices(REWARD_STATES, rewardDraft.status, capitalize, value => setRewardDraft(current => ({ ...current, status: value })))}
@@ -570,17 +570,19 @@ export function DatabaseManagement({
 
   // ---------- Planes ----------
   const savePlanDraft = () => {
-    const calories = Number(planDraft.calories);
-    if (!planDraft.progressKey || !Number.isSafeInteger(calories) || calories <= 0 || !ISO_DATE.test(planDraft.starts) || !ISO_DATE.test(planDraft.ends) || planDraft.ends < planDraft.starts) {
-      setError('Elige un perfil y revisa la meta calórica y el periodo del plan.');
+    if (!planDraft.progressKey || !profiles.some(profile => profile.progressKey === planDraft.progressKey)) {
+      setError('Elige un perfil infantil para el plan.');
+      return;
+    }
+    const check = validateMealPlanFields({ calories: planDraft.calories, starts: planDraft.starts, ends: planDraft.ends });
+    if (check.error !== null) {
+      setError(check.error);
       return;
     }
     local(planDraft.id ? 'Se actualizó el plan.' : 'Se creó el plan.', () => actions.saveMealPlan({
       id: planDraft.id,
       progressKey: planDraft.progressKey,
-      calories,
-      starts: planDraft.starts,
-      ends: planDraft.ends,
+      ...check.value,
     }));
     setPlanDraft(EMPTY_PLAN);
     setShowPlanForm(false);
@@ -605,7 +607,7 @@ export function DatabaseManagement({
         <Text style={styles.muted}>La app no calcula metas calóricas. Registra aquí solo una meta que ya tengas indicada.</Text>
         <Text style={styles.inputLabel}>Perfil infantil</Text>
         {renderProfileChoices(planDraft.progressKey ? [planDraft.progressKey] : [], next => setPlanDraft(current => ({ ...current, progressKey: next[0] ?? '' })), false)}
-        <Field label="Meta de calorías diarias" keyboardType="number-pad" value={planDraft.calories} onChangeText={value => setPlanDraft(current => ({ ...current, calories: value }))} />
+        <Field label="Meta de calorías diarias" keyboardType="number-pad" maxLength={4} value={planDraft.calories} onChangeText={value => setPlanDraft(current => ({ ...current, calories: value }))} />
         <DateField label="Fecha de inicio" value={planDraft.starts} onChange={value => setPlanDraft(current => ({ ...current, starts: value }))} />
         <DateField
           label="Fecha de fin"
