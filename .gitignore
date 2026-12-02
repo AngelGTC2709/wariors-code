@@ -46,3 +46,9 @@ example
 # Skills locales del agente
 .agents/
 skills-lock.json
+
+# Capturas reales para el video promocional (pueden tener datos privados)
+promo/capturas/
+
+# Documentación y paquetes de entrega escolar (binarios, no código)
+/entrega/

@@ -1,83 +1,277 @@
-# Warrior Kids
+<p align="center">
+  <img src="assets/images/wk-logo.png" width="150" alt="Warrior Kids" />
+</p>
 
-Aplicación móvil en español de México para acompañar hábitos saludables en familia. Usa Expo SDK 58, React Native y Expo Router. La ruta principal `/` y el alias `/familiar` muestran la misma experiencia; `/reset-password` atiende la recuperación de contraseña.
+<h1 align="center">Warrior Kids</h1>
 
-## Ejecutar
+<p align="center">
+  Aplicación móvil familiar para acompañar hábitos saludables: agua, alimentación, descanso, ánimo y movimiento.
+</p>
+
+<p align="center">
+  <img alt="Expo SDK" src="https://img.shields.io/badge/Expo_SDK-58-000020" />
+  <img alt="React Native" src="https://img.shields.io/badge/React_Native-0.88-61DAFB" />
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-estricto-3178C6" />
+  <img alt="Supabase" src="https://img.shields.io/badge/Supabase-Auth_·_Postgres_·_Realtime-3ECF8E" />
+</p>
+
+---
+
+## ¿Qué es?
+
+Warrior Kids es una aplicación para Android, iOS y web, en español de México, pensada para que una familia registre y sostenga hábitos saludables. Una sola cuenta de tutor administra los perfiles infantiles de la casa, y la aplicación distingue dos experiencias: **Tutor** y **Niñez**.
+
+La idea central es que el hábito se sostiene cuando toda la familia participa y el progreso se ve. Por eso el registro diario convive con puntos, insignias, retos, recompensas y la aprobación del adulto.
+
+Los datos viven en Supabase y se sincronizan entre dispositivos. En Android e iOS la app guarda una copia cifrada en el teléfono, así que puede abrirse y usarse sin internet.
+
+---
+
+## Funcionalidades
+
+### Persona tutora
+- Alta y edición de perfiles infantiles con avatar, fecha de nacimiento, medidas y dictamen del especialista.
+- Aprobación de actividades físicas con evidencia fotográfica.
+- Gestión de retos, recompensas y planes por perfil.
+- Catálogo de recetas con búsqueda y filtros, y menú semanal de desayuno, comida y cena.
+- Ajustes de privacidad, control parental y preferencias de la experiencia.
+
+### Niñez
+- Inicio con secciones plegables y gráfica semanal de agua, alimentación y descanso.
+- Registro de agua, grupos de alimentos, ánimo y horas de descanso.
+- Actividades de movimiento con escenas animadas y consejos de seguridad.
+- Logros, puntos e insignias.
+
+### Transversal
+- **Sincronización en tiempo real** entre dispositivos de la misma cuenta.
+- **Modo sin conexión** en Android e iOS con copia cifrada AES-256-GCM.
+- **Resolución de conflictos** cuando dos dispositivos guardan a la vez, sin sobrescribir datos.
+- **Control parental real**: volver de Niñez a Tutor exige la contraseña de la cuenta.
+- **Recuperación de contraseña** por correo con enlace de un solo uso.
+- **NutriBot**, asistente educativo que responde con IA desde el servidor.
+- **Accesibilidad**: respeta la preferencia de movimiento reducido y usa etiquetas para lectores de pantalla.
+
+---
+
+## Tecnologías
+
+| Pieza | Uso |
+| --- | --- |
+| Expo SDK 58 + React Native 0.88 | Aplicación multiplataforma |
+| TypeScript estricto | Tipado del código y de las pruebas |
+| Expo Router | Navegación por rutas y enlaces profundos |
+| Supabase | Autenticación, Postgres, Realtime, Storage y Edge Functions |
+| Reanimated 4 + Worklets | Animaciones en el hilo de interfaz |
+| Phosphor Icons | Iconografía vectorial |
+| expo-secure-store + expo-crypto | Llave y copia local cifrada |
+| Gemini API | Respuestas de NutriBot (solo desde el servidor) |
+
+---
+
+## Requisitos
+
+- **Node.js 24 o superior** (las pruebas usan el runner nativo de Node con archivos `.ts`).
+- **npm** (el proyecto usa `package-lock.json`).
+- Una **cuenta de Supabase** con un proyecto propio.
+- Opcional: **Expo Go** para probar en el teléfono, o un dev build si agregas módulos nativos.
+
+---
+
+## Puesta en marcha
 
 ```bash
+# 1. Clona el repositorio
+git clone https://github.com/AngelGTC2709/wariors-code.git
+cd wariors-code
+
+# 2. Instala dependencias
 npm install
-npx expo start
+
+# 3. Crea el archivo de variables de entorno
+#    (ver la sección siguiente)
 ```
 
-Los iconos de aplicación se configuran para iOS y Android en `app.json`; sus recursos están en `assets/images/` (icono cuadrado para iOS, capas adaptativas para Android y logo transparente para la pantalla de inicio).
+Crea `.env.local` en la raíz:
 
-Para generar builds de distribución interna para Android e iOS:
+```env
+EXPO_PUBLIC_SUPABASE_URL=https://tu-proyecto.supabase.co
+EXPO_PUBLIC_SUPABASE_ANON_KEY=tu-clave-anonima
+```
+
+> Nunca uses una clave `service_role` ni `sb_secret_` aquí. Las variables `EXPO_PUBLIC_*` terminan dentro del paquete que se instala en el teléfono.
+
+Después ejecuta el SQL de configuración (siguiente sección) y arranca:
 
 ```bash
-npx eas-cli@latest login
-npx eas-cli@latest build --platform all --profile preview
+npm start          # Expo; también regenera los tipos de rutas
+npm run android    # o ios / web
 ```
 
-El perfil `preview` genera un APK para Android. La build interna de iOS requiere las credenciales de Apple Developer que solicite Expo.
-
-## Experiencia
-
-- Perfiles infantiles privados por cuenta tutora, con sincronización entre dispositivos.
-- Alta y edición de perfiles infantiles en seis fases, con avatar, datos (fecha de nacimiento con edad calculada) y dictamen del especialista, selección por grupos de alimentos y confirmación.
-- Navegación por rol: el menú semanal aparece en el espacio tutor y la niñez tiene un apartado dedicado a sus logros; las personas tutoras pueden revisar puntos e insignias.
-- Registro de agua, grupos de alimentos, ánimo, descanso, movimiento y evidencia fotográfica.
-- Inicio infantil con secciones plegables y gráfica semanal de agua, alimentación y descanso.
-- Actividades de movimiento con escenas animadas del jaguar, pasos y consejos de seguridad; las animaciones respetan la preferencia de movimiento reducido.
-- Aprobación de actividades, puntos, retos y personalización de avatar con iconos vectoriales.
-- Preferencia de sonido y música sincronizada; por ahora no reproduce audio.
-- Catálogo de recetas, búsqueda y filtros, menú semanal de desayuno, comida y cena, y plan educativo del Plato del Buen Comer.
-- Buscador y filtros al asignar recetas al menú; los ingredientes relacionados con alergias registradas se destacan de forma orientativa.
-- Avisos orientativos de alergias y alimentos que gustan o se prefieren evitar, preguntas frecuentes y chat de NutriBot con Gemini. El dictamen no asigna planes automáticamente.
-- Vinculación manual de perfiles de NutriBot Familiar y Warrior Kids. Los valores diferentes y sus fuentes se conservan.
+---
 
 ## Configuración de Supabase
 
-1. En Supabase, abre **SQL Editor** y ejecuta [`supabase/setup.sql`](./supabase/setup.sql). Se asume que `public.padres` ya existe con `id_padre uuid` como PK/FK a `auth.users(id)`. El script agrega `datos_app` y `datos_app_version`, crea por trigger las filas de tutores nuevos y hace backfill de cuentas existentes.
-2. En la autenticación del proyecto, habilita **Email**. Si está activa la confirmación de correo, cada persona debe confirmar su dirección antes de iniciar sesión.
-3. La raíz del proyecto debe tener `.env.local` con `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_ANON_KEY`. No uses una clave `service_role` o `sb_secret_` en la app; estas variables públicas terminan incluidas en el bundle.
-   Para generar el APK con EAS, agrega también ambas variables en **expo.dev → proyecto → Settings → Environment variables**, selecciona el entorno `preview` y usa visibilidad **Plain text**. `.env.local` está excluido de Git y no se envía a las compilaciones remotas; por eso tenerlo configurado localmente no basta para una APK. Después vuelve a generar el APK con `npm run build:android:apk`.
-4. En **Authentication → URL Configuration → Redirect URLs**, agrega `warriorkids://reset-password` para las builds instaladas de la app. Para Expo Go, agrega la URL de desarrollo que construye Expo, con el segmento `--/reset-password` (por ejemplo, `exp://<host>:<puerto>/--/reset-password`); la dirección cambia según el servidor. En web, agrega también el callback de desarrollo o el dominio publicado que uses.
-5. En **Authentication → Email Templates → Reset Password**, ajusta el enlace para entregar a la app el token hash de recuperación:
+1. **Esquema y políticas.** Abre *SQL Editor* y ejecuta [`supabase/setup.sql`](./supabase/setup.sql). El script asume que `public.padres` ya existe con `id_padre uuid` como llave primaria y foránea a `auth.users(id)`. Agrega `datos_app` y `datos_app_version`, crea la fila de cada tutor nuevo por trigger, completa las cuentas existentes, configura RLS, publica `padres` en Realtime y crea el bucket privado `activity-evidence`.
+
+2. **Autenticación.** En *Authentication* habilita el proveedor **Email**. Si dejas activa la confirmación de correo, cada persona debe confirmar su dirección antes de iniciar sesión.
+
+3. **Enlaces de recuperación.** En *Authentication → URL Configuration → Redirect URLs* agrega:
+   - Builds instaladas: `warriorkids://reset-password`
+   - Expo Go: `exp://<host>:<puerto>/--/reset-password`
+   - Web: el dominio publicado o el callback de desarrollo
+
+4. **Plantilla de correo.** En *Authentication → Email Templates → Reset Password* usa un enlace que entregue el token a la app:
 
    ```html
-   <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=recovery"
-     >Restablecer contraseña</a
-   >
+   <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery">Restablecer contraseña</a>
    ```
 
-   El flujo de la app verifica ese token como tipo `recovery` antes de permitir el cambio de contraseña. El callback enviado por la app es `warriorkids://reset-password`; para builds instaladas, el esquema `warriorkids` ya está configurado en `app.json`.
+5. **NutriBot (opcional).** En *Edge Functions → Secrets* agrega `GEMINI_API_KEY` y despliega `supabase/functions/nutribot-chat`. Mantén activada la verificación JWT: la función solo acepta sesiones iniciadas. La clave nunca llega a la aplicación.
 
-6. Ejecuta `npx expo start` para volver a cargar la configuración.
+Detalle completo del flujo, incluidas las migraciones de perfiles y recetas, en [`AGENTS.md`](./AGENTS.md).
 
-### Configurar NutriBot con Gemini
+---
 
-NutriBot llama a Gemini desde la función autenticada `supabase/functions/nutribot-chat/index.ts`; la app no recibe la clave de Gemini.
+## Estructura del proyecto
 
-1. En Supabase, abre **Edge Functions → Secrets** y agrega `GEMINI_API_KEY` con la clave creada en Google AI Studio. No la pongas en una variable `EXPO_PUBLIC_*`, en variables de EAS ni en archivos que se suban al repositorio.
-2. Despliega la función `nutribot-chat` desde Supabase CLI o desde el editor de Edge Functions del Dashboard. Mantén activada la verificación JWT: la función solo acepta solicitudes de una sesión iniciada.
-3. Quita la clave de Gemini de `.env.local`; la app solo necesita `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_ANON_KEY`. Reinicia Expo después de cambiar `.env.local`. Cambiar el secreto del backend no requiere generar otro APK.
+```
+src/
+├── app/                      Rutas de Expo Router (delgadas, solo delegan)
+│   ├── _layout.tsx           Stack raíz, tema y splash
+│   ├── index.tsx             "/"          → UnifiedApp
+│   ├── familiar.tsx          "/familiar"  → UnifiedApp
+│   └── reset-password.tsx    "/reset-password"
+├── features/unified/         Núcleo de la aplicación
+│   ├── screen.tsx            Pantallas, estado de sesión y navegación
+│   ├── design.tsx            Componentes visuales (hoja inferior, tarjetas, barras)
+│   ├── ui.tsx                Primitivas: botones, campos, iconos
+│   ├── tokens.ts             Sistema de diseño: colores, espacios, temas
+│   ├── motion.tsx            Animaciones y preferencia de movimiento reducido
+│   ├── cloud-data.ts         Lectura/escritura en Supabase, Realtime y Storage
+│   ├── offline-cache.ts      Copia cifrada del espacio familiar
+│   ├── offline-merge.ts      Reglas puras de red y combinación de cambios
+│   ├── model.ts              Esquema UnifiedData y validación
+│   ├── progress-rules.ts     Reglas de puntos, retos y actividades
+│   ├── child-profile-validation.ts  Validación de captura del perfil
+│   ├── database-management.tsx      Gestión de retos y recompensas
+│   ├── database-activities.tsx      Actividades de los retos
+│   ├── plato.tsx / avatar.tsx / date-field.tsx / format.ts / utils.ts
+│   └── animations/           Escenas animadas del jaguar
+├── lib/                      Cliente Supabase, cifrado y utilidades
+├── constants/                Catálogos de contenido (recetas, actividades, avatares)
+├── components/               Restos de la plantilla de Expo (sin uso)
+└── hooks/                    Hooks de tema y web
 
-El chat envía a Google el texto escrito y el contexto reciente de esa conversación para generar cada respuesta. No se guarda el historial en la app y las solicitudes usan `store: false` para no guardar interacciones en Gemini. Aun así, evita compartir datos personales; el bot es una herramienta educativa, no un servicio médico.
+supabase/                     SQL de configuración, migraciones y Edge Function
+tests/                        Pruebas de lógica pura con `node --test`
+docs/                         Guías de diseño e iconografía
+interfas/                     PDFs de referencia de la interfaz
+promo/                        Material de difusión (capturas y videos; no versionado)
+```
 
-La app usa Supabase Auth para las cuentas de tutor. Los perfiles infantiles no tienen credenciales propias: cada tutor inicia sesión y cambia entre los perfiles de su familia. Por privacidad, la sesión no se conserva al cerrar la app. Los hábitos, avances, puntos, menús semanales y preferencias de la experiencia siguen en `padres.datos_app`, con control de versión y sincronización en tiempo real.
+---
 
-Los cambios se sincronizan en tiempo real. Si dos dispositivos guardan cambios al mismo tiempo, la app detecta el conflicto y evita sobrescribir silenciosamente los datos. Las fotos de evidencia se guardan en el bucket privado `activity-evidence` y se restringen a la cuenta propietaria.
+## Scripts
 
-En el primer inicio de sesión correcto, se crea un espacio vacío para esa cuenta y se eliminan del dispositivo las claves locales antiguas de NutriBot y Warrior Kids. No se importan los datos locales anteriores. Los datos de otras cuentas de Supabase no se modifican.
+| Comando | Qué hace |
+| --- | --- |
+| `npm start` | Inicia Expo y regenera los tipos de rutas |
+| `npm run android` | Abre la app en Android |
+| `npm run ios` | Abre la app en iOS |
+| `npm run web` | Abre la app en el navegador |
+| `npm run lint` | Revisa el código con ESLint (la primera vez tarda minutos) |
+| `npm test` | Ejecuta las pruebas de lógica pura |
+| `npm run build:android:apk` | Compila un APK de distribución interna |
+| `npm run build:ios:ipa` | Compila una IPA de distribución interna |
 
-La fila de cada tutor se identifica con `padres.id_padre = auth.uid()`. RLS permite al cliente leer los campos de perfil y actualizar únicamente `datos_app`; el trigger de Auth crea filas nuevas y el trigger de versión incrementa `datos_app_version` cuando cambia el JSONB. `supabase/setup.sql` mantiene el bucket privado `activity-evidence`, con acceso a objetos limitado a carpetas cuyo primer segmento es el UUID del usuario.
+Para instalar una dependencia de Expo o React Native usa **siempre**:
 
-La pantalla de perfiles lee y guarda `hijos`, la medición más reciente en `mediciones_hijo`, la valoración más reciente en `valoraciones_salud` y las preferencias de `hijo_ingrediente`/`ingredientes`. Un perfil infantil que ya estaba en `datos_app` no se asocia por coincidencia de nombre: la persona tutora debe autorizar expresamente la sincronización. La eliminación del perfil sincronizado elimina su fila; las relaciones dependientes siguen las cascadas definidas por el esquema.
+```bash
+npx expo install <paquete>
+```
 
-Recetas consulta el catálogo de solo lectura `catalogo_recetas_warrior_kids` y conserva las recetas normalizadas existentes mediante `recetas`, `receta_ingrediente` e `ingredientes`. La migración [`20261117063642_create_recipe_catalog_warrior_kids.sql`](./supabase/migrations/20261117063642_create_recipe_catalog_warrior_kids.sql) crea el catálogo e importa de forma repetible los 78 registros de `recetas_warrior_kids.csv`, con `codigo` único y una relación `id_receta` hacia `recetas`. Para mantener la clave foránea existente, también crea en `recetas` solo los registros base cuyo título normalizado aún no existe; no duplica títulos existentes ni modifica sus datos. `plan_receta` conserva su esquema y solo recibe relaciones cuando se asigna una receta a un plan real. Las recetas se pueden buscar, consultar y seleccionar al asignar planes, sin asignarlas automáticamente a un plan, hijo o fecha. El menú semanal familiar sigue guardado en `datos_app`, ya que no contiene una meta calórica ni un rango de fechas con los que crear un `planes_alimenticios` sin inventar datos. Movimiento lee `catalogo_actividades_fisicas`, una tabla de solo lectura que [`supabase/setup.sql`](./supabase/setup.sql) crea y llena con los 20 registros de `actividades_fisicas_segmentos.csv`; cada campo del catálogo se muestra en su ficha y no se escriben valores derivados al catálogo.
+Así se resuelve la versión compatible con el SDK. `npm install <paquete>` puede traer una versión incompatible.
 
-La pestaña **Gestión** usa las tablas existentes para crear, editar y eliminar `retos`, asignarlos a perfiles de `hijos` mediante `hijo_reto`, y cambiar el estado de cada asignación. Al verificar un reto, `puntos_otorgados` toma los puntos definidos en ese reto. También administra actividades físicas y didácticas vinculadas a retos mediante `actividades_fisicas` y `actividades_didacticas`. Los catálogos `cat_tipo_deporte`, `cat_intensidad` y `cat_materia` se consultan como opciones de solo lectura y las políticas RLS existentes limitan las actividades a retos de la cuenta. La misma pestaña administra `recompensas` y el registro/estado de `canjes_recompensa`, además de `planes_alimenticios` y sus asociaciones `plan_receta`. Las recetas del plan se eligen del catálogo normalizado y su fecha debe quedar dentro de la vigencia del plan.
+---
 
-Los planes requieren un perfil de `hijos` ya sincronizado con consentimiento, una meta calórica y fechas que la persona tutora captura porque no se pueden derivar del esquema. La app no calcula ni asigna metas. `puntos_gastados` del canje y el inventario de `cantidad_disponible` se administran como campos de sus tablas; no modifican automáticamente los puntos que permanecen en `padres.datos_app`. No se amplían políticas RLS ni se migran datos de `datos_app` a estos esquemas.
+## Verificación antes de subir cambios
 
-Las recetas y el plan son ideas educativas, no indicaciones médicas ni menús personalizados. Revisa ingredientes, etiquetas y posibles contaminaciones cruzadas; consulta a profesionales de salud ante alergias o dudas. Las actividades físicas son recreativas y deben contar con supervisión adulta. NutriBot usa Gemini para generar respuestas, no brinda diagnósticos y recomienda hablar con una persona adulta de confianza ante una preocupación.
+```bash
+npm run lint
+npx tsc --noEmit
+npx tsc --noEmit -p tests
+npm test
+```
+
+El proyecto no tiene integración continua ni pruebas de componentes. La línea base es **cero errores de tipos** y **dos advertencias de ESLint** en `src/hooks/use-color-scheme.web.ts` (variables sin usar).
+
+---
+
+## Compilar un APK
+
+```bash
+npx eas-cli@latest login
+npm run build:android:apk
+```
+
+`eas.json` solo define el perfil `preview`. Para compilar en la nube, agrega `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_ANON_KEY` en *expo.dev → Settings → Environment variables* con entorno `preview`: `.env.local` no se envía a las compilaciones remotas.
+
+---
+
+## Modo sin conexión
+
+En Android e iOS, al iniciar sesión se guardan la sesión y una copia del espacio familiar cifradas con AES-256-GCM. La llave se genera en el dispositivo y vive en el almacén seguro del sistema.
+
+- Al abrir sin red se usa esa copia y se restaura el último modo y perfil.
+- Los cambios se marcan como pendientes y se suben al volver la conexión.
+- Si otro dispositivo guardó mientras tanto, la app combina ambos cambios en lugar de sobrescribir.
+- Sin red no funcionan Gestión, las fotos de evidencia, NutriBot, el registro de datos de salud ni volver de Niñez a Tutor.
+- Cerrar sesión borra la copia y se bloquea si quedan cambios sin subir.
+- En web no se guarda nada: la sesión termina al cerrar la pestaña.
+
+---
+
+## Seguridad y privacidad
+
+- Autenticación con correo y contraseña solo para tutores; los perfiles infantiles no tienen credenciales.
+- RLS en Postgres: cada cuenta solo puede leer y actualizar su propia fila.
+- Las fotografías se guardan en un bucket privado por carpeta de usuario y se consultan con URL firmadas.
+- El control parental verifica la contraseña con Supabase y aplica bloqueo temporal tras varios intentos.
+- La clave de Gemini vive únicamente en el servidor.
+
+---
+
+## Problemas comunes
+
+| Síntoma | Causa probable |
+| --- | --- |
+| «No se pudo conectar con tu espacio familiar» | Falta `.env.local`, tiene valores incorrectos o no se ejecutó `setup.sql` |
+| El inicio de sesión funciona pero el espacio está vacío | La cuenta no tiene fila en `padres`; vuelve a ejecutar `setup.sql` para completar perfiles |
+| El correo de recuperación no abre la app | Falta la Redirect URL `warriorkids://reset-password` |
+| NutriBot no responde | Falta `GEMINI_API_KEY` en los secretos de la Edge Function |
+| «Los datos cambiaron en otro dispositivo» | Otro dispositivo guardó antes; recarga para combinar los cambios |
+| Un módulo nativo no existe en Expo Go | Ese paquete requiere un dev build: `npx expo run:android` |
+| Cambios que no aparecen al guardar | La sesión expiró: vuelve a iniciar sesión |
+
+---
+
+## Documentación adicional
+
+- [`AGENTS.md`](./AGENTS.md) — arquitectura, flujo de datos, convenciones y trampas del proyecto.
+- [`docs/diseno/GUIA_IMPLEMENTACION.md`](./docs/diseno/GUIA_IMPLEMENTACION.md) — guía de implementación visual.
+- [`interfas/`](./interfas) — PDFs de referencia de la interfaz en español.
+- [`supabase/setup.sql`](./supabase/setup.sql) — configuración completa de la base de datos.
+
+---
+
+## Aviso
+
+Las recetas, el menú y el Plato del Buen Comer son material educativo, no indicaciones médicas. Las actividades físicas requieren supervisión de una persona adulta. NutriBot no da diagnósticos ni tratamientos; ante cualquier duda de salud, consulta a un profesional.
+
+La información de salud de menores es sensible: no compartas capturas con datos reales y nunca subas credenciales al repositorio.
+
+---
+
+## Licencia
+
+MIT. Consulta [`LICENSE`](./LICENSE).

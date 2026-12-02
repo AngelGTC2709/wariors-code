@@ -1,3 +1,4 @@
+import { validateHeight, validateWeight } from '@/features/unified/child-profile-validation';
 import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
 import type { RealtimeChannel, User } from '@supabase/supabase-js';
@@ -11,6 +12,18 @@ import {
   type UnifiedData,
 } from '@/features/unified/model';
 import { FOOD_OPTIONS } from '@/features/unified/constants';
+import {
+  checkDataEnvelope,
+  idField,
+  isoDateField,
+  LIMITS,
+  textField,
+  validateChallenge,
+  validateDidacticActivity,
+  validateMealPlanFields,
+  validatePhysicalActivity,
+  validateReward,
+} from '@/features/unified/input-rules';
 import { unique, userError } from '@/features/unified/utils';
 import { getSupabaseClient, type Json } from '@/lib/supabase';
 
@@ -167,24 +180,14 @@ function parseRecipeIngredients(value: string): { name: string; quantity: string
   });
 }
 
+// Solo retos y recompensas: las asignaciones, los pedidos y los planes viven en datos_app.
 export type NormalizedManagementSnapshot = {
-  children: { id_hijo: number; nombre: string }[];
   challenges: {
     id_reto: number;
     descripcion_reto: string;
     puntos_de_recompensa: number;
     fecha_inicio: string;
     fecha_limite: string;
-  }[];
-  assignments: {
-    id_hijo_reto: number;
-    id_hijo: number;
-    id_reto: number;
-    estado: 'asignado' | 'en_progreso' | 'completado' | 'verificado' | 'rechazado';
-    fecha_asignacion: string;
-    fecha_completado: string | null;
-    fecha_verificacion: string | null;
-    puntos_otorgados: number | null;
   }[];
   rewards: {
     id_recompensa: number;
@@ -193,40 +196,10 @@ export type NormalizedManagementSnapshot = {
     cantidad_disponible: number;
     estado: 'activa' | 'inactiva' | 'agotada';
   }[];
-  redemptions: {
-    id_canje: number;
-    id_hijo: number;
-    id_recompensa: number;
-    fecha_canje: string;
-    puntos_gastados: number;
-    estado: 'solicitado' | 'entregado' | 'cancelado';
-  }[];
-  plans: {
-    id_plan: number;
-    id_hijo: number;
-    meta_calorias_diarias: number;
-    fecha_inicio: string;
-    fecha_fin: string;
-  }[];
-  planRecipes: {
-    id_plan: number;
-    id_receta: number;
-    fecha: string;
-    tipo_comida: 'desayuno' | 'colacion' | 'comida' | 'cena';
-  }[];
 };
 
 export async function loadNormalizedManagement(userId: string): Promise<NormalizedManagementSnapshot> {
   const supabase = getSupabaseClient();
-  const { data: childrenRows, error: childrenError } = await supabase
-    .from('hijos')
-    .select('id_hijo, nombres, apellidos')
-    .eq('id_padre', userId)
-    .order('nombres')
-    .order('apellidos');
-  if (childrenError) throw userError('No se pudieron cargar los perfiles infantiles normalizados.', childrenError);
-
-  const childIds = childrenRows.map(child => child.id_hijo);
   const [challengesResult, rewardsResult] = await Promise.all([
     supabase
       .from('retos')
@@ -242,61 +215,7 @@ export async function loadNormalizedManagement(userId: string): Promise<Normaliz
   if (challengesResult.error) throw userError('No se pudieron cargar los retos.', challengesResult.error);
   if (rewardsResult.error) throw userError('No se pudieron cargar las recompensas.', rewardsResult.error);
 
-  if (!childIds.length) {
-    return {
-      children: [],
-      challenges: challengesResult.data,
-      assignments: [],
-      rewards: rewardsResult.data,
-      redemptions: [],
-      plans: [],
-      planRecipes: [],
-    };
-  }
-
-  const [assignmentsResult, redemptionsResult, plansResult] = await Promise.all([
-    supabase
-      .from('hijo_reto')
-      .select('id_hijo_reto, id_hijo, id_reto, estado, fecha_asignacion, fecha_completado, fecha_verificacion, puntos_otorgados')
-      .in('id_hijo', childIds)
-      .order('fecha_asignacion', { ascending: false }),
-    supabase
-      .from('canjes_recompensa')
-      .select('id_canje, id_hijo, id_recompensa, fecha_canje, puntos_gastados, estado')
-      .in('id_hijo', childIds)
-      .order('fecha_canje', { ascending: false }),
-    supabase
-      .from('planes_alimenticios')
-      .select('id_plan, id_hijo, meta_calorias_diarias, fecha_inicio, fecha_fin')
-      .in('id_hijo', childIds)
-      .order('fecha_inicio', { ascending: false }),
-  ]);
-  if (assignmentsResult.error) throw userError('No se pudieron cargar las asignaciones de retos.', assignmentsResult.error);
-  if (redemptionsResult.error) throw userError('No se pudieron cargar los canjes de recompensas.', redemptionsResult.error);
-  if (plansResult.error) throw userError('No se pudieron cargar los planes alimenticios.', plansResult.error);
-
-  const planIds = plansResult.data.map(plan => plan.id_plan);
-  const planRecipesResult = planIds.length
-    ? await supabase
-        .from('plan_receta')
-        .select('id_plan, id_receta, fecha, tipo_comida')
-        .in('id_plan', planIds)
-        .order('fecha')
-    : { data: [], error: null };
-  if (planRecipesResult.error) throw userError('No se pudieron cargar las recetas de los planes.', planRecipesResult.error);
-
-  return {
-    children: childrenRows.map(child => ({
-      id_hijo: child.id_hijo,
-      nombre: [child.nombres, child.apellidos].filter(Boolean).join(' ').trim(),
-    })),
-    challenges: challengesResult.data,
-    assignments: assignmentsResult.data,
-    rewards: rewardsResult.data,
-    redemptions: redemptionsResult.data,
-    plans: plansResult.data,
-    planRecipes: planRecipesResult.data,
-  };
+  return { challenges: challengesResult.data, rewards: rewardsResult.data };
 }
 
 export type ActivityManagementSnapshot = {
@@ -413,28 +332,15 @@ export async function savePhysicalChallengeActivity(
   input: PhysicalActivityInput,
   activityId?: number,
 ): Promise<void> {
-  if (!Number.isSafeInteger(input.id_reto) || input.id_reto <= 0 ||
-      !Number.isSafeInteger(input.id_tipo_deporte) || input.id_tipo_deporte <= 0 ||
-      !Number.isSafeInteger(input.id_intensidad) || input.id_intensidad <= 0) {
-    throw userError('Selecciona un reto, deporte e intensidad válidos.');
-  }
-  if ((input.distancia_km !== null && (!Number.isFinite(input.distancia_km) || input.distancia_km < 0)) ||
-      (input.tiempo_minutos !== null && (!Number.isSafeInteger(input.tiempo_minutos) || input.tiempo_minutos < 0))) {
-    throw userError('La distancia y el tiempo deben ser valores válidos y no negativos.');
-  }
+  const check = validatePhysicalActivity(input);
+  if (check.error !== null) throw userError(check.error);
+  const values = check.value;
 
   await Promise.all([
-    validateActivityReferences(userId, input.id_reto, 'cat_tipo_deporte', input.id_tipo_deporte),
-    validateActivityReferences(userId, input.id_reto, 'cat_intensidad', input.id_intensidad),
+    validateActivityReferences(userId, values.id_reto, 'cat_tipo_deporte', values.id_tipo_deporte),
+    validateActivityReferences(userId, values.id_reto, 'cat_intensidad', values.id_intensidad),
   ]);
   const supabase = getSupabaseClient();
-  const values = {
-    id_reto: input.id_reto,
-    id_tipo_deporte: input.id_tipo_deporte,
-    id_intensidad: input.id_intensidad,
-    distancia_km: input.distancia_km,
-    tiempo_minutos: input.tiempo_minutos,
-  };
   const result = activityId
     ? await supabase.from('actividades_fisicas').update(values)
         .eq('id_actividad_fisica', activityId).select('id_actividad_fisica').maybeSingle()
@@ -467,23 +373,12 @@ export async function saveDidacticChallengeActivity(
   input: DidacticActivityInput,
   activityId?: number,
 ): Promise<void> {
-  if (!Number.isSafeInteger(input.id_reto) || input.id_reto <= 0 ||
-      !Number.isSafeInteger(input.id_materia) || input.id_materia <= 0) {
-    throw userError('Selecciona un reto y una materia válidos.');
-  }
-  if (!Number.isSafeInteger(input.duracion_horas) || input.duracion_horas < 0 ||
-      !Number.isSafeInteger(input.duracion_minutos) || input.duracion_minutos < 0 || input.duracion_minutos > 59) {
-    throw userError('La duración debe usar horas no negativas y minutos entre 0 y 59.');
-  }
-  await validateActivityReferences(userId, input.id_reto, 'cat_materia', input.id_materia);
+  const check = validateDidacticActivity(input);
+  if (check.error !== null) throw userError(check.error);
+  const values = check.value;
+  await validateActivityReferences(userId, values.id_reto, 'cat_materia', values.id_materia);
 
   const supabase = getSupabaseClient();
-  const values = {
-    id_reto: input.id_reto,
-    id_materia: input.id_materia,
-    duracion_horas: input.duracion_horas,
-    duracion_minutos: input.duracion_minutos,
-  };
   const result = activityId
     ? await supabase.from('actividades_didacticas').update(values)
         .eq('id_actividad_didactica', activityId).select('id_actividad_didactica').maybeSingle()
@@ -504,15 +399,10 @@ export async function deleteDidacticChallengeActivity(activityId: number): Promi
   if (!data) throw userError('La actividad didáctica ya no está disponible para esta cuenta.');
 }
 
-function isIsoDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
 export type ChallengeInput = {
   descripcion_reto: string;
-  puntos_de_recompensa: number;
+  /** Número o el texto tal como se escribió; la validación lo convierte. */
+  puntos_de_recompensa: number | string;
   fecha_inicio: string;
   fecha_limite: string;
 };
@@ -522,21 +412,10 @@ export async function saveChallenge(
   input: ChallengeInput,
   challengeId?: number,
 ): Promise<void> {
-  const description = input.descripcion_reto.trim();
-  if (!description || !Number.isSafeInteger(input.puntos_de_recompensa) || input.puntos_de_recompensa < 0) {
-    throw userError('Escribe la descripción del reto y una cantidad válida de puntos.');
-  }
-  if (!isIsoDate(input.fecha_inicio) || !isIsoDate(input.fecha_limite) || input.fecha_limite < input.fecha_inicio) {
-    throw userError('Revisa las fechas del reto; la fecha límite no puede ser anterior al inicio.');
-  }
-
+  const check = validateChallenge(input);
+  if (check.error !== null) throw userError(check.error);
+  const values = check.value;
   const supabase = getSupabaseClient();
-  const values = {
-    descripcion_reto: description,
-    puntos_de_recompensa: input.puntos_de_recompensa,
-    fecha_inicio: input.fecha_inicio,
-    fecha_limite: input.fecha_limite,
-  };
   const result = challengeId
     ? await supabase.from('retos').update(values).eq('id_reto', challengeId).eq('id_padre', userId).select('id_reto').maybeSingle()
     : await supabase.from('retos').insert({ ...values, id_padre: userId }).select('id_reto').single();
@@ -556,7 +435,7 @@ export async function deleteChallenge(userId: string, challengeId: number): Prom
   if (!data) throw userError('El reto ya no está disponible para esta cuenta.');
 }
 
-export type AssignmentStatus = NormalizedManagementSnapshot['assignments'][number]['estado'];
+export type AssignmentStatus = 'asignado' | 'en_progreso' | 'completado' | 'verificado' | 'rechazado';
 
 export async function createChallengeAssignment(
   userId: string,
@@ -620,28 +499,16 @@ export async function deleteChallengeAssignment(assignmentId: number): Promise<v
 
 export type RewardInput = {
   nombre_premio: string;
-  costo_en_puntos: number;
-  cantidad_disponible: number;
+  /** Número o el texto tal como se escribió; la validación lo convierte. */
+  costo_en_puntos: number | string;
+  cantidad_disponible: number | string;
   estado: 'activa' | 'inactiva' | 'agotada';
 };
 
 export async function saveReward(userId: string, input: RewardInput, rewardId?: number): Promise<void> {
-  const name = input.nombre_premio.trim();
-  if (
-    !name ||
-    !Number.isSafeInteger(input.costo_en_puntos) ||
-    input.costo_en_puntos < 0 ||
-    !Number.isSafeInteger(input.cantidad_disponible) ||
-    input.cantidad_disponible < 0
-  ) {
-    throw userError('Revisa el nombre, costo en puntos y cantidad disponible de la recompensa.');
-  }
-  const values = {
-    nombre_premio: name,
-    costo_en_puntos: input.costo_en_puntos,
-    cantidad_disponible: input.cantidad_disponible,
-    estado: input.estado,
-  };
+  const check = validateReward(input);
+  if (check.error !== null) throw userError(check.error);
+  const values = check.value;
   const supabase = getSupabaseClient();
   const result = rewardId
     ? await supabase.from('recompensas').update(values).eq('id_recompensa', rewardId).eq('id_padre', userId).select('id_recompensa').maybeSingle()
@@ -744,20 +611,15 @@ export type MealPlanInput = {
 };
 
 export async function saveMealPlan(input: MealPlanInput, planId?: number): Promise<void> {
-  if (
-    !Number.isSafeInteger(input.meta_calorias_diarias) ||
-    input.meta_calorias_diarias <= 0 ||
-    !isIsoDate(input.fecha_inicio) ||
-    !isIsoDate(input.fecha_fin) ||
-    input.fecha_fin < input.fecha_inicio
-  ) {
-    throw userError('Revisa la meta calórica y el periodo del plan.');
-  }
+  const child = idField(input.id_hijo, 'Perfil infantil');
+  const plan = validateMealPlanFields({ calories: input.meta_calorias_diarias, starts: input.fecha_inicio, ends: input.fecha_fin });
+  if (child.error !== null) throw userError(child.error);
+  if (plan.error !== null) throw userError(plan.error);
   const values = {
-    id_hijo: input.id_hijo,
-    meta_calorias_diarias: input.meta_calorias_diarias,
-    fecha_inicio: input.fecha_inicio,
-    fecha_fin: input.fecha_fin,
+    id_hijo: child.value,
+    meta_calorias_diarias: plan.value.calories,
+    fecha_inicio: plan.value.starts,
+    fecha_fin: plan.value.ends,
   };
   const supabase = getSupabaseClient();
   const result = planId
@@ -786,10 +648,15 @@ export type PlanRecipeInput = {
 };
 
 export async function addPlanRecipe(input: PlanRecipeInput): Promise<void> {
-  if (!isIsoDate(input.fecha)) throw userError('Escribe una fecha válida para la receta del plan.');
+  const date = isoDateField(input.fecha, 'Fecha de la receta');
+  const plan = idField(input.id_plan, 'Plan');
+  const recipe = idField(input.id_receta, 'Receta');
+  const problem = date.error ?? plan.error ?? recipe.error
+    ?? (['desayuno', 'colacion', 'comida', 'cena'].includes(input.tipo_comida) ? null : 'Momento de comida: elige una opción válida.');
+  if (problem) throw userError(problem);
   const { error } = await getSupabaseClient()
     .from('plan_receta')
-    .insert(input)
+    .insert({ id_plan: input.id_plan, id_receta: input.id_receta, fecha: input.fecha, tipo_comida: input.tipo_comida })
     .select('id_plan')
     .single();
   if (error) {
@@ -933,8 +800,9 @@ export function mergeDatabaseChildren(data: UnifiedData, children: NutriChild[])
         nombre: match.nombre || child.nombre,
         genero: match.genero || child.genero,
         nacimiento: match.nacimiento || child.nacimiento,
-        peso: match.peso || child.peso,
-        altura: match.altura || child.altura,
+        // Si se decidió no registrar mediciones, no se vuelven a traer de la base de datos.
+        peso: match.sinMediciones ? '' : match.peso || child.peso,
+        altura: match.sinMediciones ? '' : match.altura || child.altura,
         alergias: unique([...match.alergias, ...child.alergias]),
         noGusta: unique([...match.noGusta, ...child.noGusta]),
         gusta: unique([...(match.gusta ?? []), ...(child.gusta ?? [])]),
@@ -959,6 +827,7 @@ export type DatabaseChildProfileInput = {
   weight: string;
   height: string;
   diagnosis: NutriChild['dictamen'] | '';
+  didNotVisitSpecialist: boolean;
   allergies: string[];
   noLikes: string[];
   likes: string[];
@@ -975,18 +844,26 @@ export async function saveDatabaseChildProfile(
     throw userError('Se requiere autorización explícita antes de sincronizar datos infantiles de salud.');
   }
   const supabase = getSupabaseClient();
-  const weight = input.weight.trim() ? Number(input.weight) : null;
-  const height = input.height.trim() ? Number(input.height) : null;
-  if ((weight === null) !== (height === null)) {
+  // Misma validación que el formulario: la lógica de guardado no confía solo en la interfaz.
+  const weightCheck = input.weight.trim() ? validateWeight(input.weight) : null;
+  const heightCheck = input.height.trim() ? validateHeight(input.height) : null;
+  if (Boolean(weightCheck) !== Boolean(heightCheck)) {
     throw userError('Para registrar una medición en la base de datos, captura peso y estatura.');
   }
-  if (
-    (weight !== null && (!Number.isFinite(weight) || weight < 10 || weight > 150)) ||
-    (height !== null && (!Number.isFinite(height) || height < 80 || height > 200))
-  ) {
-    throw userError('Revisa el peso (10 a 150 kg) y la estatura (80 a 200 cm).');
+  if (weightCheck?.error || heightCheck?.error) {
+    throw userError(weightCheck?.error ?? heightCheck?.error ?? 'Revisa el peso y la estatura.');
   }
-  const nameParts = input.name.trim().split(/\s+/);
+  const weight = weightCheck?.value ?? null;
+  const height = heightCheck?.value ?? null;
+  const nameCheck = textField(input.name, 'Nombre del perfil', LIMITS.childName);
+  if (nameCheck.error !== null) throw userError(nameCheck.error);
+  for (const [label, text] of [['Otras alergias', input.otherAllergies], ['Otros alimentos que no le gustan', input.otherNoLikes], ['Otros alimentos que le gustan', input.otherLikes]] as const) {
+    const check = textField(text, label, LIMITS.ingredientName, false);
+    if (check.error !== null) throw userError(check.error);
+  }
+  const birth = isoDateField(input.birthDate, 'Fecha de nacimiento');
+  if (birth.error !== null) throw userError(birth.error);
+  const nameParts = nameCheck.value.split(/\s+/);
   const names = nameParts.shift() ?? '';
   const apellidos = nameParts.join(' ');
   let childId = input.databaseChildId;
@@ -1033,20 +910,26 @@ export async function saveDatabaseChildProfile(
       .eq('id_padre', input.userId);
     if (error) throw userError('No se pudo vincular el perfil infantil existente.', error);
   } else if (!childId) {
-    const { data, error } = await supabase
-      .from('hijos')
-      .insert({
-        id_padre: input.userId,
-        nombres: names,
-        apellidos,
-        fecha_nacimiento: input.birthDate,
-        sexo: input.theme === 'nino' ? 'masculino' : 'femenino',
-        consentimiento_salud_en: new Date().toISOString(),
-      })
-      .select('id_hijo')
-      .single();
+    if (weight === null || height === null) {
+      throw userError('Para sincronizar un perfil nuevo, registra peso y estatura.');
+    }
+    if (!input.diagnosis && !input.didNotVisitSpecialist) {
+      throw userError('Para sincronizar un perfil nuevo, registra el dictamen o indica que no acudió a una persona especialista.');
+    }
+    const { data, error } = await supabase.rpc('crear_perfil_infantil', {
+      p_nombres: names,
+      p_apellidos: apellidos,
+      p_fecha_nacimiento: input.birthDate,
+      p_sexo: input.theme === 'nino' ? 'masculino' : 'femenino',
+      p_peso_kg: weight,
+      p_estatura_cm: height,
+      p_acudio_especialista: Boolean(input.diagnosis),
+      p_diagnostico_peso: input.diagnosis === 'sobrepeso' || input.diagnosis === 'obesidad' ? input.diagnosis : 'ninguno',
+      p_diagnostico_glucosa: input.diagnosis === 'prediabetes' ? 'prediabetes' : input.diagnosis === 'diabetes2' ? 'diabetes_tipo_2' : 'ninguno',
+      p_acepta_aviso_salud: input.healthConsent,
+    });
     if (error) throw userError('No se pudo crear el perfil infantil en la base de datos.', error);
-    childId = data.id_hijo;
+    childId = data;
   }
 
   if (weight !== null && height !== null) {
@@ -1264,10 +1147,14 @@ export async function saveCloudData(
   userId: string,
   data: UnifiedData,
   expectedVersion: number,
+  previous: UnifiedData | null = null,
 ): Promise<number> {
   if (!isUnifiedData(data)) {
     throw userError('No se guardaron los cambios porque el formato nuevo no pasó la validación.');
   }
+  // Mismas reglas que la base de datos: sin campos nuevos inesperados y con tamaño limitado.
+  const envelope = checkDataEnvelope(data, previous);
+  if (envelope) throw userError(envelope);
   const { data: updated, error } = await getSupabaseClient()
     .from('padres')
     .update({ datos_app: JSON.parse(JSON.stringify(data)) as Json })
@@ -1278,9 +1165,17 @@ export async function saveCloudData(
 
   if (error) throw userError('No se pudieron guardar los cambios en tu espacio familiar.', error);
   if (!updated) {
-    throw userError('Los datos cambiaron en otro dispositivo. Vuelve a cargar tu espacio para evitar sobrescribir cambios.');
+    throw Object.assign(
+      userError('Los datos cambiaron en otro dispositivo. Vuelve a cargar tu espacio para evitar sobrescribir cambios.'),
+      { versionConflict: true as const },
+    );
   }
   return updated.datos_app_version;
+}
+
+/** true si el guardado falló porque otro dispositivo guardó una versión más nueva. */
+export function isVersionConflict(error: unknown): boolean {
+  return error instanceof Error && (error as { versionConflict?: boolean }).versionConflict === true;
 }
 
 export function subscribeToCloudData(

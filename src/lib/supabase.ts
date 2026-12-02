@@ -2,6 +2,8 @@ import 'react-native-url-polyfill/auto';
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
+import { encryptedStorage } from '@/lib/encrypted-storage';
+
 export type Json =
   | string
   | number
@@ -348,7 +350,23 @@ type Database = {
       };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      crear_perfil_infantil: {
+        Args: {
+          p_nombres: string;
+          p_apellidos: string;
+          p_fecha_nacimiento: string;
+          p_sexo: string;
+          p_peso_kg: number;
+          p_estatura_cm: number;
+          p_acudio_especialista: boolean;
+          p_diagnostico_peso: string;
+          p_diagnostico_glucosa: string;
+          p_acepta_aviso_salud: boolean;
+        };
+        Returns: number;
+      };
+    };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };
@@ -366,7 +384,10 @@ export function getSupabaseClient(): SupabaseClient<Database> {
     client = createClient<Database>(url, anonKey, {
       auth: {
         autoRefreshToken: true,
-        persistSession: false,
+        // En el teléfono la sesión se guarda cifrada para poder abrir la app sin internet.
+        // En web no hay almacén seguro, así que al cerrar se cierra la sesión como antes.
+        persistSession: encryptedStorage !== null,
+        storage: encryptedStorage ?? undefined,
         detectSessionInUrl: false,
       },
     });
